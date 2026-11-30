@@ -115,6 +115,11 @@ simulation results, not hardware measurements:
 | PP move final error (2 rev) | ≤ 1 inc | ≤ 20 inc |
 | CSP tracking error, 1 Hz ½-turn sine | ≈ 5 inc (0.1°) | – |
 
+Plots of each result are in [`docs/sim/`](sim/) and embedded in the
+[README](../README.md#results-simulation): `current_step.png`,
+`speed_step.png`, `position_move.png`, `csp_tracking.png`,
+`commissioning.png` and `fault_trip.png`.
+
 ## 4. Fault handling
 
 **Hardware path.** COMP1/2/4 compare the amplified phase currents with

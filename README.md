@@ -20,6 +20,43 @@ EtherCAT (CoE, same object dictionary) is the planned upgrade path.
 | Protection | HW over-current trip (< 1 µs, no software), SW over-current, over/under-voltage, over-temperature, I²t, encoder fault, gate-driver fault, comms timeout, following error |
 | Update | 32 KB CAN bootloader, A/B slots, CRC-32, confirm-or-rollback after 3 boots |
 
+## Results (simulation)
+
+These plots are produced by running the firmware's C code, both the 20 kHz
+control kernel and the CiA 402 drive layer, against a Python PMSM model.
+They are **simulation evidence, not hardware measurements**; scope captures
+from the real board will be added during bring-up. The model is Rs 0.15 Ω,
+Ls 80 µH, 7 pole pairs, J 5e-5 kg·m² on a 24 V bus. To regenerate:
+`python tests/sim/run_demo.py --out docs/sim`. The full numbers are in
+[docs/sim/summary.md](docs/sim/summary.md).
+
+| Metric | Result | Target |
+|---|---|---|
+| Current-loop bandwidth | **1687 Hz** | ≥ 1500 Hz |
+| Speed step (50 rad/s) | 3.9 % overshoot, settled within 2 % in 10 ms | – |
+| Profile position move (2 rev) | 0 inc final error, 2 inc overshoot | ≤ 20 inc |
+| CSP tracking (1 Hz sine, ±180°) | 5 inc max error (0.11°) | – |
+| Commissioning on an unknown motor | Rs within 0.1 %, Ls within 0.5 %, pole pairs and direction correct, offset error 0.18° | – |
+| Over-current reaction | bridge off in the same 50 µs ISR | < 1 PWM period |
+
+**Current loop:** a 3 A step with the rotor locked.
+![Current step](docs/sim/current_step.png)
+
+**Speed loop:** a step to 50 rad/s, then a 0.3 Nm load step.
+![Speed step](docs/sim/speed_step.png)
+
+**Profile position:** a 2-revolution trapezoidal move.
+![Position move](docs/sim/position_move.png)
+
+**Cyclic synchronous position:** the master streams a new target every 1 ms.
+![CSP tracking](docs/sim/csp_tracking.png)
+
+**Commissioning:** Rs, Ls, pole pairs, encoder direction and offset are identified on a motor that differs from the defaults.
+![Commissioning](docs/sim/commissioning.png)
+
+**Fault reactions:** software over-current and encoder loss.
+![Fault trip](docs/sim/fault_trip.png)
+
 ## Repository
 
 ```
