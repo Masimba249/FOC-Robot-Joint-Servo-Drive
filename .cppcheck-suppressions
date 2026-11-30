@@ -1,0 +1,16 @@
+# Suppressed MISRA C:2012 rules (deviations listed in docs/architecture.md)
+
+# Rule 15.5: single point of exit - early returns are used for guard clauses.
+misra-c2012-15.5
+# Rule 8.7: functions with external linkage used in one TU (public module API).
+misra-c2012-8.7
+# Rule 2.5: unused macros in public headers (register/bit definitions).
+misra-c2012-2.5
+# Rule 21.6: <stdio.h> is not used in firmware; unity_lite is test-only.
+misra-c2012-21.6:tests/*
+# Rule 11.5: void* -> object pointer in the double buffer and OD hooks.
+misra-c2012-11.5:firmware/common/dbuf.h
+misra-c2012-11.5:firmware/canopen/*
+# Rule 19.2: unions are not used; rule 18.4 pointer arithmetic in config store.
+misra-c2012-18.4:firmware/services/config_store.c
+missingIncludeSystem

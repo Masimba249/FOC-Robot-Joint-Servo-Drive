@@ -1,2 +1,32 @@
 # Google App Engine generated folder
 appengine-generated/
+
+# Build output
+build/
+build-*/
+build_host/
+*.o
+*.obj
+*.elf
+*.map
+*.bin
+*.hex
+
+# Simulation library and Python caches
+tests/sim/_build/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Coverage
+*.gcda
+*.gcno
+coverage.xml
+
+# Editors
+.vscode/
+.idea/
+
+# KiCad backups
+hardware/**/*-backups/
+hardware/**/*.kicad_prl

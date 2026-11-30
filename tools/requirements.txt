@@ -1,0 +1,6 @@
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+pytest>=7.4
+python-can>=4.3
+canopen>=2.2

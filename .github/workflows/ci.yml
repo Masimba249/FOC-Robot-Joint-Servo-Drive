@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_hil:
+        description: "Run hardware-in-the-loop tests on the self-hosted rig"
+        type: boolean
+        default: false
+
+jobs:
+  host-tests:
+    name: Unit tests + coverage (host)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcovr
+      - name: Configure
+        run: cmake -B build -G Ninja -DFOC_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Coverage report
+        run: |
+          gcovr -r . --filter firmware/ --exclude firmware/drivers --exclude firmware/bsp \
+                --txt --xml-pretty -o coverage.xml --print-summary
+      - uses: actions/upload-artifact@v4
+        with: { name: coverage, path: coverage.xml }
+
+  simulation:
+    name: Model-in-the-loop (Python + C kernel)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r tools/requirements.txt
+      - name: Simulation + tool tests
+        run: pytest tests/sim tests/tools -v
+      - name: Step-response plots
+        run: python tests/sim/run_demo.py --out docs/sim
+      - uses: actions/upload-artifact@v4
+        with: { name: sim-plots, path: docs/sim }
+
+  static-analysis:
+    name: cppcheck (+ MISRA C:2012 report) and clang-tidy
+    runs-on: ubuntu-24.04
+    env:
+      SRC: >-
+        firmware/control firmware/canopen firmware/services firmware/common
+        firmware/bootloader/boot_logic.c firmware/app/cia402.c firmware/app/drive.c
+        firmware/app/params.c firmware/app/co_app.c
+      INC: >-
+        -I firmware/control -I firmware/common -I firmware/canopen
+        -I firmware/services -I firmware/app -I firmware/bootloader
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy ninja-build
+      - name: cppcheck (blocking)
+        run: |
+          cppcheck --std=c11 --enable=warning,performance,portability --inline-suppr                    --error-exitcode=1 --suppress=missingIncludeSystem $INC $SRC
+      - name: cppcheck MISRA C:2012 addon (report)
+        run: |
+          cppcheck --std=c11 --addon=misra --inline-suppr                    --suppressions-list=.cppcheck-suppressions $INC $SRC 2> misra-report.txt || true
+          echo "MISRA findings: $(grep -c 'misra-c2012' misra-report.txt || true)"
+      - uses: actions/upload-artifact@v4
+        with: { name: misra-report, path: misra-report.txt }
+      - name: clang-tidy
+        run: |
+          cmake -B build -G Ninja -DFOC_WERROR=OFF
+          run-clang-tidy -p build -quiet 'firmware/(control|canopen|services|common|app)/.*\.c$'
+
+  firmware:
+    name: Firmware (arm-none-eabi)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with: { release: "13.3.Rel1" }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Build bootloader + application
+        run: |
+          cmake -B build-arm -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake                 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-arm
+          python3 tools/sign_image.py --verify build-arm/firmware/foc_app.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            build-arm/firmware/*.elf
+            build-arm/firmware/*.bin
+            build-arm/firmware/*.hex
+            build-arm/firmware/*.map
+
+  hil:
+    name: Hardware-in-the-loop
+    if: github.event_name == 'workflow_dispatch' && inputs.run_hil
+    needs: [firmware]
+    runs-on: [self-hosted, foc-hil]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: firmware, path: fw }
+      - name: Flash over CAN
+        run: python3 tools/flash_can.py --interface ${{ vars.HIL_CAN_INTERFACE }} --channel ${{ vars.HIL_CAN_CHANNEL }} --node 1 fw/foc_app.bin
+      - name: HIL tests
+        env:
+          FOC_HIL_INTERFACE: ${{ vars.HIL_CAN_INTERFACE }}
+          FOC_HIL_CHANNEL: ${{ vars.HIL_CAN_CHANNEL }}
+        run: pytest tests/hil -v --junitxml=hil-report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: hil-report, path: hil-report.xml }
